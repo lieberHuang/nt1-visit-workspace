@@ -138,6 +138,7 @@ function showTab(tab, focus = false) {
   if (tab === 'chat') {
     const dialogue = chatPanel.querySelector('.dialogue');
     dialogue.scrollTop = dialogue.scrollHeight;
+    fitComposer(chatPanel.querySelector('textarea'));
   }
 }
 
@@ -234,6 +235,12 @@ function paintChat() {
   updateChat();
 }
 
+function fitComposer(input) {
+  if (!input.clientWidth) return;
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight + 2, 116) + 'px';
+}
+
 function updateChat() {
   const { doctor, chat } = selected;
   const turn = item => item.role === 'user'
@@ -252,6 +259,7 @@ function fillDraft(text) {
   showTab('chat');
   const input = chatPanel.querySelector('textarea');
   input.value = visibleText(text);
+  fitComposer(input);
   selected.chat.draft = input.value;
   chatPanel.querySelector('[data-reset]').disabled = selected.chat.pending;
   input.focus();
@@ -270,6 +278,7 @@ async function sendMessage(event) {
   chat.error = '';
   chat.pending = true;
   input.value = '';
+  fitComposer(input);
   updateChat();
   try {
     const result = await api('/chat', { date: day.date, visitId: visit.id, turns: chat.turns.slice(-9) });
@@ -281,7 +290,11 @@ async function sendMessage(event) {
   } finally {
     chat.pending = false;
     if (selected === visit) {
-      if (chat.error && !chatPanel.querySelector('textarea').value) chatPanel.querySelector('textarea').value = chat.draft;
+      const liveInput = chatPanel.querySelector('textarea');
+      if (chat.error && !liveInput.value) {
+        liveInput.value = chat.draft;
+        fitComposer(liveInput);
+      }
       updateChat();
     }
   }
@@ -374,6 +387,7 @@ chatPanel.addEventListener('input', event => {
   if (event.target.tagName !== 'TEXTAREA') return;
   selected.chat.draft = visibleText(event.target.value);
   if (selected.chat.draft !== event.target.value) event.target.value = selected.chat.draft;
+  fitComposer(event.target);
   chatPanel.querySelector('[data-reset]').disabled = selected.chat.pending || (!selected.chat.turns.length && !selected.chat.draft);
 });
 modal.addEventListener('click', event => {
