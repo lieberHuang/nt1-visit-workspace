@@ -6,10 +6,14 @@ const buttons = [...document.querySelectorAll('[data-tab]')];
 const list = byId('schedule-list');
 const modal = byId('material-modal');
 const chatPanel = byId('panel-chat');
+const home = byId('home');
+const workspace = byId('workspace');
 let day;
 let selected;
-let activeTab = 'materials';
+let homeScroll = 0;
 let revision = 0;
+
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
 const visibleText = value => String(value).replace(/(?:\u6a21\u62df|\x64\x65\x6d\x6f)/gi, '');
 const html = value => visibleText(value).replace(/[&<>"']/g, char => ({
@@ -19,16 +23,25 @@ const tags = values => values.map(value => '<span class="tag">' + html(value) + 
 const meta = doctor => [doctor.hospital, doctor.department, doctor.title].join(' / ');
 
 async function api(path, data) {
-  const response = await fetch(apiRoot + path, {
-    ...(data && {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(data),
-    }),
-    signal: AbortSignal.timeout(55000),
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || '请求失败，请重试。');
-  return result;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 55000);
+  try {
+    const response = await fetch(apiRoot + path, {
+      ...(data && {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(data),
+      }),
+      signal: controller.signal,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || '请求失败，请重试。');
+    return result;
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('等待超时，请重试。');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function paintRhythm() {
@@ -89,30 +102,32 @@ function paintDate() {
   const date = new Date(day.date + 'T12:00:00+08:00');
   const options = { timeZone: 'Asia/Shanghai' };
   const full = { ...options, year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' };
-  byId('date-label').textContent = new Intl.DateTimeFormat('zh-CN', full).format(date);
-  byId('day-short').textContent = new Intl.DateTimeFormat('zh-CN', { ...options, month: 'long', day: 'numeric' }).format(date);
+  const dateLabel = byId('date-label');
+  dateLabel.textContent = new Intl.DateTimeFormat('zh-CN', full).format(date);
+  dateLabel.dateTime = day.date;
   byId('count').textContent = day.visits.length;
   byId('hero-count').hidden = false;
-  if (day.visits.length) {
-    const { time, doctor } = day.visits[0];
-    byId('hero-summary').textContent = '首场 ' + time + '　' + doctor.name + ' · ' + doctor.department;
-  } else {
-    byId('hero-summary').textContent = '今日暂无拜访安排。';
-  }
 }
 
 function paintSchedule() {
-  list.innerHTML = day.visits.map(visit => {
+  if (!day.visits.length) {
+    list.innerHTML = '<p class="status empty-state" role="status">今日暂无拜访安排。</p>';
+    return;
+  }
+  list.innerHTML = '<ol class="visit-list">' + day.visits.map(visit => {
     const { doctor, id, time } = visit;
-    return '<button class="visit" data-visit="' + html(id) + '" aria-current="' + (visit === selected) + '">' +
-      '<span class="visit-time">' + html(time) + '</span><span class="avatar ' + html(doctor.color) + '" aria-hidden="true">' + html(doctor.initial) + '</span>' +
+    return '<li class="visit-slot"><time class="visit-time" datetime="' + html(time) + '">' + html(time) + '</time>' +
+      '<a class="visit" data-visit="' + html(id) + '" href="#visit/' + html(id) + '">' +
+      '<span class="avatar ' + html(doctor.color) + '" aria-hidden="true">' + html(doctor.initial) + '</span>' +
       '<span class="visit-body"><span class="visit-name">' + html(doctor.name) + '</span><span class="visit-meta">' +
-      html(doctor.department + ' / ' + doctor.title) + '</span><span class="visit-tags">' + tags(doctor.tags) + '</span></span></button>';
-  }).join('');
+      html(doctor.hospital + ' · ' + doctor.department) + '</span><span class="visit-tags">' + tags(doctor.tags) +
+      '</span></span><span class="chevron" aria-hidden="true"></span></a></li>';
+  }).join('') + '</ol>';
 }
 
 function showTab(tab, focus = false) {
-  activeTab = tab;
+  if (tab !== selected.tab) window.scrollTo(0, 0);
+  selected.tab = tab;
   for (const button of buttons) {
     const current = button.dataset.tab === tab;
     button.setAttribute('aria-selected', String(current));
@@ -120,13 +135,16 @@ function showTab(tab, focus = false) {
     byId(button.getAttribute('aria-controls')).hidden = !current;
     if (current && focus) button.focus();
   }
+  if (tab === 'chat') {
+    const dialogue = chatPanel.querySelector('.dialogue');
+    dialogue.scrollTop = dialogue.scrollHeight;
+  }
 }
 
 function showVisit(visit) {
   selected = visit;
-  for (const button of list.querySelectorAll('[data-visit]')) {
-    button.setAttribute('aria-current', String(button.dataset.visit === visit.id));
-  }
+  home.hidden = true;
+  workspace.hidden = false;
   const doctor = visit.doctor;
   byId('doctor-avatar').textContent = doctor.initial;
   byId('doctor-avatar').className = 'avatar big ' + doctor.color;
@@ -134,10 +152,33 @@ function showVisit(visit) {
   byId('doctor-meta').textContent = meta(doctor);
   byId('doctor-tags').innerHTML = tags(doctor.tags);
   byId('doctor-focus').textContent = doctor.focus;
-  byId('workspace').hidden = false;
+  const time = byId('visit-time');
+  time.dateTime = visit.time;
+  time.textContent = visit.time + ' 拜访';
   paintPack();
   paintChat();
-  showTab(activeTab);
+  showTab(visit.tab || 'materials');
+  window.scrollTo(0, 0);
+  byId('doctor-name').focus({ preventScroll: true });
+}
+
+function showRoute() {
+  if (!day) return;
+  const id = location.hash.match(/^#visit\/(\d{4}-\d{2}-\d{2}-\d+)$/)?.[1];
+  const visit = day.visits.find(item => item.id === id);
+  if (visit) {
+    if (visit !== selected) showVisit(visit);
+    return;
+  }
+  if (location.hash.startsWith('#visit/')) history.replaceState(null, '', location.pathname + location.search);
+  if (!selected) return;
+  const previous = selected;
+  if (modal.open) modal.close();
+  selected = undefined;
+  workspace.hidden = true;
+  home.hidden = false;
+  window.scrollTo(0, homeScroll);
+  list.querySelector('[data-visit="' + previous.id + '"]')?.focus({ preventScroll: true });
 }
 
 function statusCaption(heading) {
@@ -150,7 +191,7 @@ function statusCaption(heading) {
   } else {
     status = '<span class="status" role="status">正在生成专属内容 · 当前显示参考资料</span>';
   }
-  return '<div class="panel-caption"><h3>' + heading + '</h3>' + status + '</div>';
+  return '<div class="panel-caption"><h2>' + heading + '</h2>' + status + '</div>';
 }
 
 function paintPack() {
@@ -158,7 +199,7 @@ function paintPack() {
   byId('panel-materials').innerHTML = statusCaption('疾病交流资料') +
     materials.map(([title, body], index) => (
       '<button class="material" data-material="' + index + '"><span class="paper-icon" aria-hidden="true"></span><span>' +
-      '<strong>' + html(title) + '</strong><small>' + html(body) + '</small></span><span class="open-detail">查看详情 <span aria-hidden="true">›</span></span></button>'
+      '<strong>' + html(title) + '</strong><small>' + html(body) + '</small></span><span class="chevron" aria-hidden="true"></span></button>'
     )).join('');
   byId('panel-questions').innerHTML = statusCaption('可带进拜访的提问') +
     questions.map(([question, intent, detail], index) => (
@@ -180,14 +221,15 @@ function openMaterial(index) {
 
 function paintChat() {
   const { doctor, chat } = selected;
-  chatPanel.innerHTML = '<div class="panel-caption"><h3>与' + html(doctor.name) + '交流</h3>' +
+  chatPanel.innerHTML = '<div class="panel-caption"><h2>与' + html(doctor.name) + '交流</h2>' +
     '<button class="text-button" data-reset' + (chat.pending || (!chat.turns.length && !chat.draft) ? ' disabled' : '') + '>重新开始</button></div>' +
     '<div class="dialogue" role="log" aria-label="对话记录" aria-live="polite"></div>' +
     '<div class="prompt-row">' + doctor.prompts.map((prompt, index) =>
       '<button class="prompt" data-prompt="' + index + '">' + html(prompt) + '</button>'
     ).join('') + '</div>' +
-    '<form class="composer"><textarea rows="2" maxlength="500" required aria-label="输入想问医生的问题" placeholder="输入想问医生的问题…"></textarea>' +
-    '<button class="primary" type="submit">发送</button></form><p class="status chat-feedback" role="status"></p>';
+    '<div class="chat-controls"><p class="status chat-feedback" role="status"></p>' +
+    '<form class="composer"><textarea rows="1" maxlength="500" required aria-label="输入想问医生的问题" placeholder="输入想问医生的问题…"></textarea>' +
+    '<button class="primary" type="submit">发送</button></form><p class="chat-note">请勿输入可识别的患者信息。</p></div>';
   chatPanel.querySelector('textarea').value = chat.draft;
   updateChat();
 }
@@ -268,13 +310,9 @@ async function loadDay() {
     if (load !== revision) return;
     for (const visit of day.visits) visit.chat = { turns: [], draft: '', pending: false, error: '' };
     paintDate();
-    selected = day.visits[0];
     paintSchedule();
-    byId('blank').hidden = Boolean(selected);
-    byId('workspace').hidden = !selected;
-    if (!selected) return;
-    showVisit(selected);
-    const queue = [...day.visits];
+    showRoute();
+    const queue = selected ? [selected, ...day.visits.filter(visit => visit !== selected)] : [...day.visits];
     const generateFromQueue = async () => {
       while (queue.length && load === revision) await generate(queue.shift());
     };
@@ -286,14 +324,24 @@ async function loadDay() {
 
 list.addEventListener('click', event => {
   if (event.target.closest('[data-load]')) loadDay();
-  const button = event.target.closest('[data-visit]');
-  if (!button) return;
-  const visit = day.visits.find(item => item.id === button.dataset.visit);
-  if (visit && visit !== selected) {
-    showVisit(visit);
-    if (matchMedia('(max-width: 650px)').matches) byId('workspace').scrollIntoView({ block: 'start' });
+  const link = event.target.closest('[data-visit]');
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  homeScroll = window.scrollY;
+  history.pushState({ fromPlan: true }, '', link.hash);
+  showRoute();
+});
+
+byId('back-to-plan').addEventListener('click', event => {
+  event.preventDefault();
+  if (history.state?.fromPlan) {
+    history.back();
+  } else {
+    history.replaceState(null, '', location.pathname + location.search);
+    showRoute();
   }
 });
+window.addEventListener('hashchange', showRoute);
 
 for (const button of buttons) {
   button.addEventListener('click', () => showTab(button.dataset.tab));
