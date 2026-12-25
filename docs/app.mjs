@@ -74,6 +74,7 @@ function paintSchedule() {
 function showTab(tab, focus = false) {
   if (tab !== selected.tab) window.scrollTo(0, 0);
   selected.tab = tab;
+  workspace.classList.toggle('chat-mode', tab === 'chat');
   for (const button of buttons) {
     const current = button.dataset.tab === tab;
     button.setAttribute('aria-selected', String(current));
@@ -206,6 +207,7 @@ function updateChat() {
       '</span><p aria-label="' + html(doctor.name) + '的回复">' + html(item.content) + '</p></div>';
   const dialogue = chatPanel.querySelector('.dialogue');
   dialogue.innerHTML = [turn({ role: 'assistant', content: doctor.opening }), ...chat.turns.map(turn)].join('');
+  chatPanel.querySelector('.prompt-row').hidden = chat.turns.length > 0;
   dialogue.scrollTop = dialogue.scrollHeight;
   chatPanel.querySelector('.chat-feedback').textContent = chat.pending ? doctor.name + '正在回复…' : chat.error;
   syncChatControls(chat);
