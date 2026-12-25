@@ -1,5 +1,5 @@
-import { apiRoot } from './config.mjs';
-import { sources } from './data.mjs';
+import { apiRoot } from './config.mjs?v=12';
+import { sources } from './data.mjs?v=12';
 
 const byId = id => document.getElementById(id);
 const buttons = [...document.querySelectorAll('[data-tab]')];
