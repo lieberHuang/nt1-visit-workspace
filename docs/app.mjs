@@ -10,15 +10,19 @@ const home = byId('home');
 const workspace = byId('workspace');
 const chatScreen = byId('chat-screen');
 const doctorPicker = byId('chat-doctor');
+const chatReset = byId('chat-reset');
 const chatState = byId('chat-state');
 const navHome = byId('nav-home');
 const navChat = byId('nav-chat');
 const pageBase = location.pathname + location.search;
+const root = document.documentElement;
 let day;
 let selected;
 let screen = 'home';
 let homeScroll = 0;
 let revision = 0;
+let viewportFrame = 0;
+let composerWidth = 0;
 
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
@@ -109,13 +113,52 @@ function showVisit(visit) {
 
 function showChat() {
   byId('chat-profile').hidden = !selected;
+  byId('chat-placeholder-title').hidden = Boolean(selected);
   chatPanel.hidden = !selected;
   chatState.hidden = Boolean(selected);
   if (!selected) return;
   doctorPicker.value = selected.id;
-  byId('chat-focus').textContent = selected.doctor.focus;
+  const { doctor, time } = selected;
+  byId('chat-avatar').className = 'avatar ' + doctor.color;
+  byId('chat-avatar').textContent = doctor.initial;
+  byId('chat-name').textContent = doctor.name;
+  byId('chat-meta').textContent = doctor.department + ' · ' + time + ' 拜访';
+  byId('chat-focus').textContent = doctor.focus;
   paintChat();
   fitComposer(chatPanel.querySelector('textarea'));
+}
+
+function nearLatest(dialogue) {
+  return dialogue.scrollHeight - dialogue.clientHeight - dialogue.scrollTop <= 36;
+}
+
+function layoutChatViewport() {
+  if (screen !== 'chat') return;
+  const viewport = window.visualViewport;
+  const atNormalScale = viewport && Math.abs(viewport.scale - 1) < 0.02;
+  const height = atNormalScale ? viewport.height : window.innerHeight;
+  const top = atNormalScale ? Math.max(0, viewport.offsetTop) : 0;
+  if (height <= 0) return;
+  const dialogue = chatPanel.querySelector('.dialogue');
+  const follow = dialogue && nearLatest(dialogue);
+  root.style.setProperty('--chat-viewport-height', height + 'px');
+  root.style.setProperty('--chat-viewport-top', top + 'px');
+  root.classList.toggle('chat-compact', height < 465);
+  root.classList.toggle('chat-short', height < 325);
+  const input = chatPanel.querySelector('textarea');
+  if (input?.clientWidth && input.clientWidth !== composerWidth) {
+    composerWidth = input.clientWidth;
+    fitComposer(input);
+  }
+  if (follow) dialogue.scrollTop = dialogue.scrollHeight;
+}
+
+function scheduleChatLayout() {
+  if (screen !== 'chat' || viewportFrame) return;
+  viewportFrame = requestAnimationFrame(() => {
+    viewportFrame = 0;
+    layoutChatViewport();
+  });
 }
 
 function showRoute() {
@@ -136,6 +179,11 @@ function showRoute() {
     if (day && hash.startsWith('#visit/')) history.replaceState(null, '', pageBase);
   }
 
+  if (previousScreen === 'chat' && screen !== 'chat' && chatScreen.contains(document.activeElement)) {
+    document.activeElement.blur();
+  }
+  root.classList.toggle('chat-open', screen === 'chat');
+  if (screen !== 'chat') root.classList.remove('chat-compact', 'chat-short');
   home.hidden = screen !== 'home';
   workspace.hidden = screen !== 'visit';
   chatScreen.hidden = screen !== 'chat';
@@ -150,6 +198,7 @@ function showRoute() {
     return;
   }
   if (screen === 'chat') {
+    layoutChatViewport();
     if (previousScreen !== 'chat' || previousVisit !== selected) showChat();
     if (previousScreen !== 'chat') {
       window.scrollTo(0, 0);
@@ -218,23 +267,21 @@ function openMaterial(index) {
 
 function paintChat() {
   const { doctor, chat } = selected;
-  chatPanel.innerHTML = '<div class="panel-caption"><h2 class="group-label">与' + html(doctor.name) + '交流</h2>' +
-    '<button class="text-button" data-reset>重新开始</button></div>' +
-    '<div class="dialogue" role="log" aria-label="对话记录" aria-live="polite"></div>' +
+  chatPanel.innerHTML = '<div class="dialogue" role="log" aria-label="对话记录" aria-live="polite" tabindex="0"></div>' +
+    '<div class="chat-controls"><p class="status chat-feedback" role="status"></p>' +
     '<div class="prompt-row" role="group" aria-label="推荐提问">' + doctor.prompts.map((prompt, index) =>
       '<button class="prompt" data-prompt="' + index + '">' + html(prompt) + '<span class="chevron" aria-hidden="true"></span></button>'
     ).join('') + '</div>' +
-    '<div class="chat-controls"><p class="status chat-feedback" role="status"></p>' +
     '<form class="composer"><textarea rows="1" maxlength="500" required aria-label="输入想问医生的问题" placeholder="输入想问医生的问题…"></textarea>' +
     '<button class="primary" type="submit">发送</button></form><p class="chat-note">请勿输入可识别的患者信息。</p></div>';
   chatPanel.querySelector('textarea').value = chat.draft;
-  updateChat();
+  updateChat(true);
 }
 
 function fitComposer(input) {
   if (!input.clientWidth) return;
   input.style.height = 'auto';
-  input.style.height = Math.min(input.scrollHeight + 2, 116) + 'px';
+  input.style.height = (input.scrollHeight + 2) + 'px';
 }
 
 function syncChatControls(chat) {
@@ -243,20 +290,22 @@ function syncChatControls(chat) {
   send.disabled = chat.pending || !hasDraft;
   send.textContent = chat.pending ? '发送中' : '发送';
   chatPanel.querySelector('.prompt-row').hidden = chat.turns.length > 0 || hasDraft;
-  chatPanel.querySelector('[data-reset]').disabled = chat.pending || (!chat.turns.length && !chat.draft);
+  chatReset.disabled = chat.pending || (!chat.turns.length && !chat.draft);
 }
 
-function updateChat() {
+function updateChat(forceFollow = false) {
   const { doctor, chat } = selected;
   const turn = item => item.role === 'user'
-    ? '<div class="turn mine"><p aria-label="我的提问">' + html(item.content) + '</p></div>'
+    ? '<div class="turn mine"><span class="avatar self-avatar" aria-hidden="true">我</span><p><span class="sr-only">我：</span>' + html(item.content) + '</p></div>'
     : '<div class="turn"><span class="avatar ' + html(doctor.color) + '" aria-hidden="true">' + html(doctor.initial) +
-      '</span><p aria-label="' + html(doctor.name) + '的回复">' + html(item.content) + '</p></div>';
+      '</span><p><span class="sr-only">' + html(doctor.name) + '：</span>' + html(item.content) + '</p></div>';
   const dialogue = chatPanel.querySelector('.dialogue');
+  const follow = forceFollow || nearLatest(dialogue);
+  const previousOffset = dialogue.scrollTop;
   dialogue.innerHTML = [turn({ role: 'assistant', content: doctor.opening }), ...chat.turns.map(turn)].join('');
   syncChatControls(chat);
-  dialogue.scrollTop = dialogue.scrollHeight;
   chatPanel.querySelector('.chat-feedback').textContent = chat.pending ? doctor.name + '正在回复…' : chat.error;
+  dialogue.scrollTop = follow ? dialogue.scrollHeight : previousOffset;
 }
 
 function fillDraft(text) {
@@ -266,7 +315,8 @@ function fillDraft(text) {
   fitComposer(input);
   selected.chat.draft = input.value;
   syncChatControls(selected.chat);
-  input.focus();
+  input.focus({ preventScroll: true });
+  scheduleChatLayout();
 }
 
 async function sendMessage(event) {
@@ -283,7 +333,7 @@ async function sendMessage(event) {
   chat.pending = true;
   input.value = '';
   fitComposer(input);
-  updateChat();
+  updateChat(true);
   try {
     const result = await api('/chat', { date: day.date, visitId: visit.id, turns: chat.turns.slice(-9) });
     chat.turns.push({ role: 'assistant', content: result.reply });
@@ -405,14 +455,20 @@ workspace.addEventListener('click', event => {
 chatPanel.addEventListener('click', event => {
   const prompt = event.target.closest('[data-prompt]');
   if (prompt) fillDraft(selected.doctor.prompts[Number(prompt.dataset.prompt)]);
-  if (event.target.closest('[data-reset]')) {
-    selected.chat = { turns: [], draft: '', pending: false, error: '' };
-    paintChat();
-    chatPanel.querySelector('textarea').focus();
-  }
+});
+
+chatReset.addEventListener('click', () => {
+  selected.chat = { turns: [], draft: '', pending: false, error: '' };
+  paintChat();
+  chatPanel.querySelector('textarea').focus({ preventScroll: true });
 });
 
 chatPanel.addEventListener('submit', sendMessage);
+chatPanel.addEventListener('pointerdown', event => {
+  if (event.target.closest('button[type="submit"]') && document.activeElement === chatPanel.querySelector('textarea')) {
+    event.preventDefault();
+  }
+});
 chatPanel.addEventListener('input', event => {
   if (event.target.tagName !== 'TEXTAREA') return;
   selected.chat.draft = visibleText(event.target.value);
@@ -420,6 +476,11 @@ chatPanel.addEventListener('input', event => {
   fitComposer(event.target);
   syncChatControls(selected.chat);
 });
+chatPanel.addEventListener('focusin', scheduleChatLayout);
+chatPanel.addEventListener('focusout', scheduleChatLayout);
+window.addEventListener('resize', scheduleChatLayout);
+window.visualViewport?.addEventListener('resize', scheduleChatLayout);
+window.visualViewport?.addEventListener('scroll', scheduleChatLayout);
 modal.addEventListener('click', event => {
   if (event.target !== modal) return;
   const rect = modal.getBoundingClientRect();

@@ -8,7 +8,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://101.132.38.176 http://127.0.0.1:3087; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#faf7f3">
   <link rel="icon" href="./mark.png?v=6" type="image/png">
-  <link rel="stylesheet" href="./style.css?v=8">
+  <link rel="stylesheet" href="./style.css?v=9">
   <title>NT1 拜访工作台</title>
 </head>
 <body>
@@ -67,21 +67,24 @@
     </section>
 
     <section class="chat-screen" id="chat-screen" aria-labelledby="chat-title" hidden>
-      <header class="topbar">
-        <div class="topbar-inner">
-          <h1 class="nav-title" id="chat-title" tabindex="-1">访前问答</h1>
+      <header class="chat-header">
+        <h1 class="sr-only" id="chat-title" tabindex="-1">访前问答</h1>
+        <p class="chat-placeholder-title" id="chat-placeholder-title" aria-hidden="true">访前问答</p>
+        <div id="chat-profile" hidden>
+          <div class="chat-header-row">
+            <div class="chat-switch">
+              <span class="avatar" id="chat-avatar" aria-hidden="true"></span>
+              <div class="chat-identity" aria-hidden="true">
+                <div class="chat-name"><strong id="chat-name"></strong><span class="chevron"></span></div>
+                <p id="chat-meta"></p>
+              </div>
+              <select id="chat-doctor" aria-label="切换拜访医生"></select>
+            </div>
+            <button class="text-button" id="chat-reset" disabled>重新开始</button>
+          </div>
+          <p class="chat-focus"><span>本次重点</span><strong id="chat-focus"></strong></p>
         </div>
       </header>
-      <div class="chat-profile" id="chat-profile" hidden>
-        <div class="choose-doctor">
-          <label for="chat-doctor">拜访医生</label>
-          <div class="select-wrap">
-            <select id="chat-doctor"></select>
-            <span class="chevron" aria-hidden="true"></span>
-          </div>
-        </div>
-        <p class="focus"><span>本次重点</span><strong id="chat-focus"></strong></p>
-      </div>
       <div id="chat-state"></div>
       <section class="panel" id="panel-chat" aria-label="医生问答" hidden></section>
     </section>
@@ -102,6 +105,6 @@
       <div class="references"><h3>参考依据</h3><ul id="material-sources"></ul></div>
     </div>
   </dialog>
-  <script type="module" src="./app.mjs?v=8"></script>
+  <script type="module" src="./app.mjs?v=9"></script>
 </body>
 </html>
