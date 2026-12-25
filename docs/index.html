@@ -8,7 +8,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://101.132.38.176 http://127.0.0.1:3087; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#faf7f3">
   <link rel="icon" href="./mark.png?v=6" type="image/png">
-  <link rel="stylesheet" href="./style.css?v=11">
+  <link rel="stylesheet" href="./style.css?v=13">
   <title>血液肿瘤拜访工作台</title>
 </head>
 <body>
@@ -82,11 +82,28 @@
             </div>
             <button class="text-button" id="chat-reset" disabled>重新开始</button>
           </div>
-          <p class="chat-focus"><span>本次重点</span><strong id="chat-focus"></strong></p>
+          <p class="chat-focus"><span>交流药物</span><strong id="chat-drug"></strong><a id="chat-label" target="_blank" rel="noopener noreferrer">说明书</a></p>
         </div>
       </header>
       <div id="chat-state"></div>
-      <section class="panel" id="panel-chat" aria-label="医生问答" hidden></section>
+      <section class="panel" id="panel-chat" aria-label="访前交流" hidden>
+        <div class="role-conversation" id="role-conversation" role="tabpanel" aria-labelledby="ask-representative">
+          <div class="dialogue" role="log" aria-label="对话记录" aria-live="polite" tabindex="0"></div>
+        </div>
+        <div class="chat-controls">
+          <p class="status chat-feedback" role="status"></p>
+          <div class="prompt-row" role="group" aria-label="推荐提问"></div>
+          <div class="role-tabs" role="tablist" aria-label="提问身份">
+            <button type="button" role="tab" id="ask-representative" data-questioner="representative" aria-selected="true" aria-controls="role-conversation">以代表身份</button>
+            <button type="button" role="tab" id="ask-doctor" data-questioner="doctor" aria-selected="false" aria-controls="role-conversation" tabindex="-1">以医生身份</button>
+          </div>
+          <form class="composer">
+            <textarea rows="1" maxlength="500" required aria-label="输入想问医生的问题" placeholder="输入想问医生的问题…"></textarea>
+            <button class="primary" type="submit">发送</button>
+          </form>
+          <p class="chat-note">请勿输入可识别的患者信息。</p>
+        </div>
+      </section>
     </section>
 
     <nav class="tabbar" aria-label="主导航">
@@ -105,6 +122,6 @@
       <div class="references"><h3>参考依据</h3><ul id="material-sources"></ul></div>
     </div>
   </dialog>
-  <script type="module" src="./app.mjs?v=12"></script>
+  <script type="module" src="./app.mjs?v=13"></script>
 </body>
 </html>

@@ -244,11 +244,14 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, select:focus-visi
 .chat-name .chevron { transform: rotate(135deg); color: var(--action); border-color: currentColor; }
 .chat-identity p { margin-top: 2px; color: var(--muted); font-size: var(--text-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #chat-reset { flex: 0 0 auto; }
-.chat-focus { display: flex; align-items: baseline; gap: 7px; padding: 7px var(--gutter); background: #fff6ee; font-size: var(--text-small); line-height: 1.5; }
+.chat-focus { display: flex; align-items: center; gap: 7px; padding-inline: var(--gutter); background: #fff6ee; font-size: var(--text-small); line-height: 1.5; }
 .chat-focus span { color: var(--muted); flex: 0 0 auto; }
 .chat-focus strong { font-weight: 600; }
+.chat-focus a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 4px; margin-left: auto; flex: 0 0 auto; font-weight: 600; text-decoration: none; }
+.chat-focus a:hover { text-decoration: underline; }
 #chat-state { margin: 13px var(--gutter); }
 #panel-chat { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 0; }
+.role-conversation { display: flex; flex: 1; min-height: 0; }
 .dialogue { flex: 1; display: grid; align-content: start; gap: 14px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 15px var(--gutter); }
 .turn { --bubble: var(--surface); display: flex; align-items: start; gap: 10px; padding-right: 26px; }
 .turn .avatar { width: 33px; height: 33px; flex: 0 0 33px; font-size: var(--text-small); border-radius: 7px; }
@@ -267,6 +270,10 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, select:focus-visi
   background: var(--surface);
   border-top: 1px solid var(--line);
 }
+.role-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; margin-bottom: 7px; padding: 3px; border-radius: 9px; background: #f5eee7; }
+.role-tabs button { min-height: 44px; padding: 4px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); font-size: var(--text-small); font-weight: 600; }
+.role-tabs button[aria-selected="true"] { border-color: #efd4bf; background: #fff; color: var(--action); font-weight: 700; }
+.role-tabs button:active { background: #fff1e4; }
 .composer { display: flex; align-items: end; gap: 8px; }
 .composer textarea { flex: 1; resize: none; min-height: 46px; max-height: 116px; min-width: 0; overflow-y: auto; font-size: var(--text-medium); line-height: 1.4; padding: 10px; border: 1px solid #e8dcd1; border-radius: 8px; color: var(--ink); background: var(--paper); }
 .composer textarea::placeholder { color: #746459; }
