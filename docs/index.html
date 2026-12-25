@@ -8,7 +8,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://101.132.38.176 http://127.0.0.1:3087; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#faf7f3">
   <link rel="icon" href="./mark.png?v=6" type="image/png">
-  <link rel="stylesheet" href="./style.css?v=6">
+  <link rel="stylesheet" href="./style.css?v=8">
   <title>NT1 拜访工作台</title>
 </head>
 <body>
@@ -61,12 +61,35 @@
       <div class="tabs" role="tablist" aria-label="访前准备">
         <button data-tab="materials" id="tab-materials" role="tab" aria-controls="panel-materials" aria-selected="true">拜访材料</button>
         <button data-tab="questions" id="tab-questions" role="tab" aria-controls="panel-questions" aria-selected="false" tabindex="-1">问题清单</button>
-        <button data-tab="chat" id="tab-chat" role="tab" aria-controls="panel-chat" aria-selected="false" tabindex="-1">访前问答</button>
       </div>
       <section class="panel" id="panel-materials" role="tabpanel" aria-labelledby="tab-materials" tabindex="0"></section>
       <section class="panel" id="panel-questions" role="tabpanel" aria-labelledby="tab-questions" tabindex="0" hidden></section>
-      <section class="panel" id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" tabindex="0" hidden></section>
     </section>
+
+    <section class="chat-screen" id="chat-screen" aria-labelledby="chat-title" hidden>
+      <header class="topbar">
+        <div class="topbar-inner">
+          <h1 class="nav-title" id="chat-title" tabindex="-1">访前问答</h1>
+        </div>
+      </header>
+      <div class="chat-profile" id="chat-profile" hidden>
+        <div class="choose-doctor">
+          <label for="chat-doctor">拜访医生</label>
+          <div class="select-wrap">
+            <select id="chat-doctor"></select>
+            <span class="chevron" aria-hidden="true"></span>
+          </div>
+        </div>
+        <p class="focus"><span>本次重点</span><strong id="chat-focus"></strong></p>
+      </div>
+      <div id="chat-state"></div>
+      <section class="panel" id="panel-chat" aria-label="医生问答" hidden></section>
+    </section>
+
+    <nav class="tabbar" aria-label="主导航">
+      <a id="nav-home" href="#" aria-current="page"><span class="nav-icon calendar-icon" aria-hidden="true"></span><span>今日拜访</span></a>
+      <a id="nav-chat" href="#chat"><span class="nav-icon conversation-icon" aria-hidden="true"></span><span>访前问答</span></a>
+    </nav>
   </main>
   <dialog id="material-modal" aria-labelledby="material-title">
     <div class="modal-top">
@@ -79,6 +102,6 @@
       <div class="references"><h3>参考依据</h3><ul id="material-sources"></ul></div>
     </div>
   </dialog>
-  <script type="module" src="./app.mjs?v=7"></script>
+  <script type="module" src="./app.mjs?v=8"></script>
 </body>
 </html>

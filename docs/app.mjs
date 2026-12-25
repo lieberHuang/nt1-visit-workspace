@@ -8,8 +8,15 @@ const modal = byId('material-modal');
 const chatPanel = byId('panel-chat');
 const home = byId('home');
 const workspace = byId('workspace');
+const chatScreen = byId('chat-screen');
+const doctorPicker = byId('chat-doctor');
+const chatState = byId('chat-state');
+const navHome = byId('nav-home');
+const navChat = byId('nav-chat');
+const pageBase = location.pathname + location.search;
 let day;
 let selected;
+let screen = 'home';
 let homeScroll = 0;
 let revision = 0;
 
@@ -74,7 +81,6 @@ function paintSchedule() {
 function showTab(tab, focus = false) {
   if (tab !== selected.tab) window.scrollTo(0, 0);
   selected.tab = tab;
-  workspace.classList.toggle('chat-mode', tab === 'chat');
   for (const button of buttons) {
     const current = button.dataset.tab === tab;
     button.setAttribute('aria-selected', String(current));
@@ -82,17 +88,9 @@ function showTab(tab, focus = false) {
     byId(button.getAttribute('aria-controls')).hidden = !current;
     if (current && focus) button.focus();
   }
-  if (tab === 'chat') {
-    const dialogue = chatPanel.querySelector('.dialogue');
-    dialogue.scrollTop = dialogue.scrollHeight;
-    fitComposer(chatPanel.querySelector('textarea'));
-  }
 }
 
 function showVisit(visit) {
-  selected = visit;
-  home.hidden = true;
-  workspace.hidden = false;
   const doctor = visit.doctor;
   byId('doctor-avatar').textContent = doctor.initial;
   byId('doctor-avatar').className = 'avatar big ' + doctor.color;
@@ -104,29 +102,76 @@ function showVisit(visit) {
   time.dateTime = visit.time;
   time.textContent = visit.time + ' 拜访';
   paintPack();
-  paintChat();
   showTab(visit.tab || 'materials');
   window.scrollTo(0, 0);
   byId('doctor-name').focus({ preventScroll: true });
 }
 
+function showChat() {
+  byId('chat-profile').hidden = !selected;
+  chatPanel.hidden = !selected;
+  chatState.hidden = Boolean(selected);
+  if (!selected) return;
+  doctorPicker.value = selected.id;
+  byId('chat-focus').textContent = selected.doctor.focus;
+  paintChat();
+  fitComposer(chatPanel.querySelector('textarea'));
+}
+
 function showRoute() {
-  if (!day) return;
-  const id = location.hash.match(/^#visit\/(\d{4}-\d{2}-\d{2}-\d+)$/)?.[1];
-  const visit = day.visits.find(item => item.id === id);
-  if (visit) {
-    if (visit !== selected) showVisit(visit);
+  const previousScreen = screen;
+  const previousVisit = selected;
+  const hash = location.hash;
+  const match = hash.match(/^#(visit|chat)\/(\d{4}-\d{2}-\d{2}-\d+)$/);
+  const visit = match && day?.visits.find(item => item.id === match[2]);
+
+  if (hash === '#chat' || match?.[1] === 'chat') {
+    screen = 'chat';
+    selected = visit || selected || day?.visits[0];
+  } else if (match?.[1] === 'visit' && visit) {
+    screen = 'visit';
+    selected = visit;
+  } else {
+    screen = 'home';
+    if (day && hash.startsWith('#visit/')) history.replaceState(null, '', pageBase);
+  }
+
+  home.hidden = screen !== 'home';
+  workspace.hidden = screen !== 'visit';
+  chatScreen.hidden = screen !== 'chat';
+  navHome.toggleAttribute('aria-current', screen !== 'chat');
+  navChat.toggleAttribute('aria-current', screen === 'chat');
+  (screen === 'chat' ? navChat : navHome).setAttribute('aria-current', 'page');
+  navChat.hash = selected ? 'chat/' + selected.id : 'chat';
+
+  if (previousScreen !== screen && modal.open) modal.close();
+  if (screen === 'visit') {
+    if (previousScreen !== 'visit' || previousVisit !== selected) showVisit(selected);
     return;
   }
-  if (location.hash.startsWith('#visit/')) history.replaceState(null, '', location.pathname + location.search);
-  if (!selected) return;
-  const previous = selected;
-  if (modal.open) modal.close();
-  selected = undefined;
-  workspace.hidden = true;
-  home.hidden = false;
-  window.scrollTo(0, homeScroll);
-  list.querySelector('[data-visit="' + previous.id + '"]')?.focus({ preventScroll: true });
+  if (screen === 'chat') {
+    if (previousScreen !== 'chat' || previousVisit !== selected) showChat();
+    if (previousScreen !== 'chat') {
+      window.scrollTo(0, 0);
+      byId('chat-title').focus({ preventScroll: true });
+    }
+    return;
+  }
+  if (previousScreen !== 'home') {
+    window.scrollTo(0, homeScroll);
+    if (previousScreen === 'visit') list.querySelector('[data-visit="' + previousVisit.id + '"]')?.focus({ preventScroll: true });
+  }
+}
+
+function openChat(visit) {
+  const hash = visit ? '#chat/' + visit.id : '#chat';
+  if (screen === 'chat') {
+    if (hash !== location.hash) history.replaceState(null, '', pageBase + hash);
+  } else {
+    if (screen === 'home') homeScroll = window.scrollY;
+    history.pushState(null, '', pageBase + hash);
+  }
+  showRoute();
 }
 
 function statusCaption(heading) {
@@ -215,7 +260,7 @@ function updateChat() {
 }
 
 function fillDraft(text) {
-  showTab('chat');
+  if (screen !== 'chat') openChat(selected);
   const input = chatPanel.querySelector('textarea');
   input.value = visibleText(text);
   fitComposer(input);
@@ -248,7 +293,7 @@ async function sendMessage(event) {
     chat.error = error.name === 'TypeError' ? '连接失败，请检查网络后重试。' : error.message;
   } finally {
     chat.pending = false;
-    if (selected === visit) {
+    if (screen === 'chat' && selected === visit) {
       const liveInput = chatPanel.querySelector('textarea');
       if (chat.error && !liveInput.value) {
         liveInput.value = chat.draft;
@@ -263,26 +308,30 @@ async function generate(visit) {
   if (visit.generating || visit.pack) return;
   visit.generating = true;
   visit.packError = '';
-  if (selected === visit) paintPack(true);
+  if (screen === 'visit' && selected === visit) paintPack(true);
   try {
     visit.pack = await api('/pack', { date: day.date, visitId: visit.id });
   } catch (error) {
     visit.packError = error.name === 'TypeError' ? '无法连接智能服务。' : error.message;
   } finally {
     visit.generating = false;
-    if (selected === visit) paintPack(true);
+    if (screen === 'visit' && selected === visit) paintPack(true);
   }
 }
 
 async function loadDay() {
   const load = ++revision;
-  list.innerHTML = '<p class="status list-state" role="status"><span class="spinner" aria-hidden="true"></span>正在读取今日计划…</p>';
+  list.innerHTML = chatState.innerHTML = '<p class="status list-state" role="status"><span class="spinner" aria-hidden="true"></span>正在读取今日计划…</p>';
   try {
     day = await api('/day');
     if (load !== revision) return;
     for (const visit of day.visits) visit.chat = { turns: [], draft: '', pending: false, error: '' };
     paintDate();
     paintSchedule();
+    doctorPicker.innerHTML = day.visits.map(({ id, doctor, time }) =>
+      '<option value="' + html(id) + '">' + html(doctor.name + ' · ' + time) + '</option>'
+    ).join('');
+    chatState.innerHTML = '<p class="status list-state" role="status">今日暂无可问答的医生。</p>';
     showRoute();
     const queue = selected ? [selected, ...day.visits.filter(visit => visit !== selected)] : [...day.visits];
     const generateFromQueue = async () => {
@@ -290,7 +339,7 @@ async function loadDay() {
     };
     await Promise.all([generateFromQueue(), generateFromQueue()]);
   } catch {
-    list.innerHTML = '<div class="list-state"><p class="status" role="status">今日计划读取失败，请检查网络。</p><button class="text-button" data-load>重新读取</button></div>';
+    list.innerHTML = chatState.innerHTML = '<div class="list-state"><p class="status" role="status">今日计划读取失败，请检查网络。</p><button class="text-button" data-load>重新读取</button></div>';
   }
 }
 
@@ -304,14 +353,33 @@ list.addEventListener('click', event => {
   showRoute();
 });
 
-byId('back-to-plan').addEventListener('click', event => {
+function backToPlan(event) {
   event.preventDefault();
-  if (history.state?.fromPlan) {
-    history.back();
-  } else {
-    history.replaceState(null, '', location.pathname + location.search);
-    showRoute();
+  if (screen === 'home') {
+    window.scrollTo(0, 0);
+    return;
   }
+  if (screen === 'visit' && history.state?.fromPlan) {
+    history.back();
+    return;
+  }
+  if (screen === 'chat') history.pushState(null, '', pageBase);
+  else history.replaceState(null, '', pageBase);
+  showRoute();
+}
+
+byId('back-to-plan').addEventListener('click', backToPlan);
+navHome.addEventListener('click', backToPlan);
+navChat.addEventListener('click', event => {
+  event.preventDefault();
+  if (screen !== 'chat') openChat(selected);
+});
+doctorPicker.addEventListener('change', () => {
+  const visit = day.visits.find(item => item.id === doctorPicker.value);
+  if (visit) openChat(visit);
+});
+chatState.addEventListener('click', event => {
+  if (event.target.closest('[data-load]')) loadDay();
 });
 window.addEventListener('hashchange', showRoute);
 
@@ -319,21 +387,24 @@ for (const button of buttons) {
   button.addEventListener('click', () => showTab(button.dataset.tab));
   button.addEventListener('keydown', event => {
     const index = buttons.indexOf(button);
-    const move = { ArrowLeft: (index + 2) % 3, ArrowRight: (index + 1) % 3, Home: 0, End: 2 };
+    const move = { ArrowLeft: 1 - index, ArrowRight: 1 - index, Home: 0, End: 1 };
     if (move[event.key] === undefined) return;
     event.preventDefault();
     showTab(buttons[move[event.key]].dataset.tab, true);
   });
 }
 
-byId('workspace').addEventListener('click', event => {
+workspace.addEventListener('click', event => {
   const material = event.target.closest('[data-material]');
   const question = event.target.closest('[data-use-question]');
-  const prompt = event.target.closest('[data-prompt]');
   if (material) openMaterial(Number(material.dataset.material));
   if (question) fillDraft((selected.pack || selected.doctor.reference).questions[Number(question.dataset.useQuestion)][0]);
-  if (prompt) fillDraft(selected.doctor.prompts[Number(prompt.dataset.prompt)]);
   if (event.target.closest('[data-retry]')) generate(selected);
+});
+
+chatPanel.addEventListener('click', event => {
+  const prompt = event.target.closest('[data-prompt]');
+  if (prompt) fillDraft(selected.doctor.prompts[Number(prompt.dataset.prompt)]);
   if (event.target.closest('[data-reset]')) {
     selected.chat = { turns: [], draft: '', pending: false, error: '' };
     paintChat();
@@ -354,4 +425,5 @@ modal.addEventListener('click', event => {
   const rect = modal.getBoundingClientRect();
   if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) modal.close();
 });
+showRoute();
 loadDay();
