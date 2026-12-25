@@ -44,60 +44,6 @@ async function api(path, data) {
   }
 }
 
-function paintRhythm() {
-  const canvas = byId('rhythm');
-  const context = canvas.getContext('2d');
-  if (!context) return;
-  const w = canvas.width;
-  const h = canvas.height;
-  const glow = context.createRadialGradient(w * .67, h * .49, 5, w * .67, h * .49, w * .42);
-  glow.addColorStop(0, '#62458588');
-  glow.addColorStop(1, '#62458500');
-  context.fillStyle = glow;
-  context.fillRect(0, 0, w, h);
-  context.lineWidth = .7;
-  for (let x = 110; x < w; x += 22) {
-    context.strokeStyle = '#af97cd25';
-    context.beginPath();
-    context.moveTo(x, 17);
-    context.lineTo(x, h - 17);
-    context.stroke();
-  }
-  for (let y = 24; y < h; y += 22) {
-    context.strokeStyle = '#af97cd25';
-    context.beginPath();
-    context.moveTo(102, y);
-    context.lineTo(w, y);
-    context.stroke();
-  }
-  for (let band = 0; band < 4; band++) {
-    context.beginPath();
-    const color = context.createLinearGradient(88, 0, w, 0);
-    color.addColorStop(0, '#c9b4ed00');
-    color.addColorStop(.36, band === 1 ? '#d4baf7d0' : '#c8b1e78a');
-    color.addColorStop(1, '#c9b4ed16');
-    context.strokeStyle = color;
-    context.lineWidth = band === 1 ? 1.5 : .9;
-    for (let x = 88; x < w; x += 2) {
-      const s = Math.exp(-Math.pow((x - 345 - band * 20) / 94, 2));
-      const wave = s * (12 * Math.sin(x * .083 + band * 1.7) + 8 * Math.cos(x * .18 + band));
-      const y = 63 + band * 32 + 2 * Math.cos(x * .06) + wave;
-      if (x === 88) context.moveTo(x, y);
-      else context.lineTo(x, y);
-    }
-    context.stroke();
-  }
-  context.strokeStyle = '#ddc9f06e';
-  context.setLineDash([2, 4]);
-  for (const x of [275, 435]) {
-    context.beginPath();
-    context.moveTo(x, 23);
-    context.lineTo(x, 179);
-    context.stroke();
-  }
-  context.setLineDash([]);
-}
-
 function paintDate() {
   const date = new Date(day.date + 'T12:00:00+08:00');
   const options = { timeZone: 'Asia/Shanghai' };
@@ -111,17 +57,17 @@ function paintDate() {
 
 function paintSchedule() {
   if (!day.visits.length) {
-    list.innerHTML = '<p class="status empty-state" role="status">今日暂无拜访安排。</p>';
+    list.innerHTML = '<p class="status list-state" role="status">今日暂无拜访安排。</p>';
     return;
   }
   list.innerHTML = '<ol class="visit-list">' + day.visits.map(visit => {
     const { doctor, id, time } = visit;
-    return '<li class="visit-slot"><time class="visit-time" datetime="' + html(time) + '">' + html(time) + '</time>' +
-      '<a class="visit" data-visit="' + html(id) + '" href="#visit/' + html(id) + '">' +
+    return '<li><a class="visit" data-visit="' + html(id) + '" href="#visit/' + html(id) + '">' +
       '<span class="avatar ' + html(doctor.color) + '" aria-hidden="true">' + html(doctor.initial) + '</span>' +
       '<span class="visit-body"><span class="visit-name">' + html(doctor.name) + '</span><span class="visit-meta">' +
       html(doctor.hospital + ' · ' + doctor.department) + '</span><span class="visit-tags">' + tags(doctor.tags) +
-      '</span></span><span class="chevron" aria-hidden="true"></span></a></li>';
+      '</span></span><span class="visit-side"><time class="visit-time" datetime="' + html(time) + '">' + html(time) +
+      '</time><span class="chevron" aria-hidden="true"></span></span></a></li>';
   }).join('') + '</ol>';
 }
 
@@ -183,31 +129,35 @@ function showRoute() {
 }
 
 function statusCaption(heading) {
-  let status;
+  const title = '<div class="panel-caption"><h2 class="group-label">' + heading + '</h2>';
   if (selected.pack) {
-    status = '<span class="status status-ready" role="status">DeepSeek 已生成</span>';
-  } else if (selected.packError) {
-    status = '<span class="status" role="status">' + html(selected.packError) +
-      ' 当前显示参考资料。 <button class="text-button" data-retry>重试生成</button></span>';
-  } else {
-    status = '<span class="status" role="status">正在生成专属内容 · 当前显示参考资料</span>';
+    return title + '<span class="status status-ready" role="status">DeepSeek 已生成</span></div>';
   }
-  return '<div class="panel-caption"><h2>' + heading + '</h2>' + status + '</div>';
+  if (selected.packError) {
+    return title + '</div><div class="feedback"><p class="status" role="status">' + html(selected.packError) +
+      '当前显示参考资料。</p><button class="text-button" data-retry>重试生成</button></div>';
+  }
+  return title + '</div><p class="status feedback" role="status"><span class="spinner" aria-hidden="true"></span>' +
+    '正在生成专属内容，可先查看参考资料。</p>';
 }
 
-function paintPack() {
+function paintPack(preserveExpanded = false) {
   const { materials, questions } = selected.pack || selected.doctor.reference;
-  byId('panel-materials').innerHTML = statusCaption('疾病交流资料') +
+  const questionPanel = byId('panel-questions');
+  const expanded = preserveExpanded
+    ? [...questionPanel.querySelectorAll('details')].map(item => item.open)
+    : [];
+  byId('panel-materials').innerHTML = statusCaption('疾病交流资料') + '<div class="cell-group">' +
     materials.map(([title, body], index) => (
       '<button class="material" data-material="' + index + '"><span class="paper-icon" aria-hidden="true"></span><span>' +
       '<strong>' + html(title) + '</strong><small>' + html(body) + '</small></span><span class="chevron" aria-hidden="true"></span></button>'
-    )).join('');
-  byId('panel-questions').innerHTML = statusCaption('可带进拜访的提问') +
+    )).join('') + '</div>';
+  questionPanel.innerHTML = statusCaption('可带进拜访的提问') + '<div class="cell-group">' +
     questions.map(([question, intent, detail], index) => (
-      '<details class="question"><summary><span class="question-number">' + String(index + 1).padStart(2, '0') +
-      '</span><span>' + html(question) + '</span></summary><div class="question-body"><span class="tag">' + html(intent) +
+      '<details class="question"' + (expanded[index] ? ' open' : '') + '><summary><span class="question-number">' + (index + 1) +
+      '</span><span>' + html(question) + '</span><span class="chevron" aria-hidden="true"></span></summary><div class="question-body"><span class="tag">' + html(intent) +
       '</span><p>' + html(detail) + '</p><button class="text-button" data-use-question="' + index + '">用于访前问答</button></div></details>'
-    )).join('');
+    )).join('') + '</div>';
 }
 
 function openMaterial(index) {
@@ -222,11 +172,11 @@ function openMaterial(index) {
 
 function paintChat() {
   const { doctor, chat } = selected;
-  chatPanel.innerHTML = '<div class="panel-caption"><h2>与' + html(doctor.name) + '交流</h2>' +
-    '<button class="text-button" data-reset' + (chat.pending || (!chat.turns.length && !chat.draft) ? ' disabled' : '') + '>重新开始</button></div>' +
+  chatPanel.innerHTML = '<div class="panel-caption"><h2 class="group-label">与' + html(doctor.name) + '交流</h2>' +
+    '<button class="text-button" data-reset>重新开始</button></div>' +
     '<div class="dialogue" role="log" aria-label="对话记录" aria-live="polite"></div>' +
-    '<div class="prompt-row">' + doctor.prompts.map((prompt, index) =>
-      '<button class="prompt" data-prompt="' + index + '">' + html(prompt) + '</button>'
+    '<div class="prompt-row" role="group" aria-label="推荐提问">' + doctor.prompts.map((prompt, index) =>
+      '<button class="prompt" data-prompt="' + index + '">' + html(prompt) + '<span class="chevron" aria-hidden="true"></span></button>'
     ).join('') + '</div>' +
     '<div class="chat-controls"><p class="status chat-feedback" role="status"></p>' +
     '<form class="composer"><textarea rows="1" maxlength="500" required aria-label="输入想问医生的问题" placeholder="输入想问医生的问题…"></textarea>' +
@@ -241,6 +191,13 @@ function fitComposer(input) {
   input.style.height = Math.min(input.scrollHeight + 2, 116) + 'px';
 }
 
+function syncChatControls(chat) {
+  const send = chatPanel.querySelector('button[type="submit"]');
+  send.disabled = chat.pending || !chat.draft.trim();
+  send.textContent = chat.pending ? '发送中' : '发送';
+  chatPanel.querySelector('[data-reset]').disabled = chat.pending || (!chat.turns.length && !chat.draft);
+}
+
 function updateChat() {
   const { doctor, chat } = selected;
   const turn = item => item.role === 'user'
@@ -251,8 +208,7 @@ function updateChat() {
   dialogue.innerHTML = [turn({ role: 'assistant', content: doctor.opening }), ...chat.turns.map(turn)].join('');
   dialogue.scrollTop = dialogue.scrollHeight;
   chatPanel.querySelector('.chat-feedback').textContent = chat.pending ? doctor.name + '正在回复…' : chat.error;
-  chatPanel.querySelector('button[type="submit"]').disabled = chat.pending;
-  chatPanel.querySelector('[data-reset]').disabled = chat.pending || (!chat.turns.length && !chat.draft);
+  syncChatControls(chat);
 }
 
 function fillDraft(text) {
@@ -261,7 +217,7 @@ function fillDraft(text) {
   input.value = visibleText(text);
   fitComposer(input);
   selected.chat.draft = input.value;
-  chatPanel.querySelector('[data-reset]').disabled = selected.chat.pending;
+  syncChatControls(selected.chat);
   input.focus();
 }
 
@@ -304,20 +260,20 @@ async function generate(visit) {
   if (visit.generating || visit.pack) return;
   visit.generating = true;
   visit.packError = '';
-  if (selected === visit) paintPack();
+  if (selected === visit) paintPack(true);
   try {
     visit.pack = await api('/pack', { date: day.date, visitId: visit.id });
   } catch (error) {
     visit.packError = error.name === 'TypeError' ? '无法连接智能服务。' : error.message;
   } finally {
     visit.generating = false;
-    if (selected === visit) paintPack();
+    if (selected === visit) paintPack(true);
   }
 }
 
 async function loadDay() {
   const load = ++revision;
-  list.innerHTML = '<p class="status" role="status">正在读取今日计划…</p>';
+  list.innerHTML = '<p class="status list-state" role="status"><span class="spinner" aria-hidden="true"></span>正在读取今日计划…</p>';
   try {
     day = await api('/day');
     if (load !== revision) return;
@@ -331,7 +287,7 @@ async function loadDay() {
     };
     await Promise.all([generateFromQueue(), generateFromQueue()]);
   } catch {
-    list.innerHTML = '<p class="status" role="status">今日计划读取失败。 <button class="text-button" data-load>重新读取</button></p>';
+    list.innerHTML = '<div class="list-state"><p class="status" role="status">今日计划读取失败，请检查网络。</p><button class="text-button" data-load>重新读取</button></div>';
   }
 }
 
@@ -388,12 +344,11 @@ chatPanel.addEventListener('input', event => {
   selected.chat.draft = visibleText(event.target.value);
   if (selected.chat.draft !== event.target.value) event.target.value = selected.chat.draft;
   fitComposer(event.target);
-  chatPanel.querySelector('[data-reset]').disabled = selected.chat.pending || (!selected.chat.turns.length && !selected.chat.draft);
+  syncChatControls(selected.chat);
 });
 modal.addEventListener('click', event => {
   if (event.target !== modal) return;
   const rect = modal.getBoundingClientRect();
   if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) modal.close();
 });
-paintRhythm();
 loadDay();
