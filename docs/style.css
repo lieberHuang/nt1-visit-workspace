@@ -195,13 +195,8 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, select:focus-visi
 .tabs button[aria-selected="true"] { color: var(--action); font-weight: 700; }
 .tabs button[aria-selected="true"]::after { content: ""; position: absolute; bottom: 0; left: 50%; width: 22px; height: 3px; transform: translateX(-50%); background: var(--accent); border-radius: 2px 2px 0 0; }
 .panel { padding: 10px var(--gutter) max(18px, env(safe-area-inset-bottom)); }
-.panel-caption { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 8px; min-height: 25px; }
 .status { font-size: var(--text-small); line-height: 1.55; color: var(--muted); }
-.status-ready { display: flex; align-items: center; gap: 5px; color: var(--action); }
-.status-ready::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.feedback { display: flex; align-items: center; justify-content: space-between; gap: 7px; padding: 5px 9px; margin-bottom: 8px; min-height: 38px; border-radius: 6px; background: #fbefe4; }
-p.feedback { justify-content: flex-start; }
-.feedback .text-button { flex: 0 0 auto; }
+.pack-retry { display: flex; justify-content: flex-end; }
 .spinner { width: 13px; height: 13px; flex: 0 0 13px; border: 1.5px solid #dcbc9f; border-top-color: var(--action); border-radius: 50%; animation: spin .85s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }

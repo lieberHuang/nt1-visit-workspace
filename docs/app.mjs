@@ -223,31 +223,19 @@ function openChat(visit) {
   showRoute();
 }
 
-function statusCaption(heading) {
-  const title = '<div class="panel-caption"><h2 class="group-label">' + heading + '</h2>';
-  if (selected.pack) {
-    return title + '<span class="status status-ready" role="status">DeepSeek 已生成</span></div>';
-  }
-  if (selected.packError) {
-    return title + '</div><div class="feedback"><p class="status" role="status">' + html(selected.packError) +
-      '当前显示参考资料。</p><button class="text-button" data-retry>重试生成</button></div>';
-  }
-  return title + '</div><p class="status feedback" role="status"><span class="spinner" aria-hidden="true"></span>' +
-    '正在生成专属内容，可先查看参考资料。</p>';
-}
-
 function paintPack(preserveExpanded = false) {
   const { materials, questions } = selected.pack || selected.doctor.reference;
+  const retry = selected.packFailed ? '<div class="pack-retry"><button class="text-button" data-retry>重试生成</button></div>' : '';
   const questionPanel = byId('panel-questions');
   const expanded = preserveExpanded
     ? [...questionPanel.querySelectorAll('details')].map(item => item.open)
     : [];
-  byId('panel-materials').innerHTML = statusCaption('疾病交流资料') + '<div class="cell-group">' +
+  byId('panel-materials').innerHTML = retry + '<div class="cell-group">' +
     materials.map(([title, body], index) => (
       '<button class="material" data-material="' + index + '"><span class="paper-icon" aria-hidden="true"></span><span>' +
       '<strong>' + html(title) + '</strong><small>' + html(body) + '</small></span><span class="chevron" aria-hidden="true"></span></button>'
     )).join('') + '</div>';
-  questionPanel.innerHTML = statusCaption('可带进拜访的提问') + '<div class="cell-group">' +
+  questionPanel.innerHTML = retry + '<div class="cell-group">' +
     questions.map(([question, intent, detail], index) => (
       '<details class="question"' + (expanded[index] ? ' open' : '') + '><summary><span class="question-number">' + (index + 1) +
       '</span><span>' + html(question) + '</span><span class="chevron" aria-hidden="true"></span></summary><div class="question-body"><span class="tag">' + html(intent) +
@@ -356,13 +344,14 @@ async function sendMessage(event) {
 
 async function generate(visit) {
   if (visit.generating || visit.pack) return;
+  const retrying = visit.packFailed;
   visit.generating = true;
-  visit.packError = '';
-  if (screen === 'visit' && selected === visit) paintPack(true);
+  visit.packFailed = false;
+  if (retrying && screen === 'visit' && selected === visit) paintPack(true);
   try {
     visit.pack = await api('/pack', { date: day.date, visitId: visit.id });
-  } catch (error) {
-    visit.packError = error.name === 'TypeError' ? '无法连接智能服务。' : error.message;
+  } catch {
+    visit.packFailed = true;
   } finally {
     visit.generating = false;
     if (screen === 'visit' && selected === visit) paintPack(true);
