@@ -65,6 +65,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, select:focus-visi
   padding: 0 max(8px, calc(var(--gutter) - 8px));
 }
 .nav-title { grid-column: 2; font-size: var(--text-medium); font-weight: 650; }
+#chat-title { font-size: var(--text-medium); }
 #chat-title:focus { outline: none; }
 .back-link { grid-column: 1; grid-row: 1; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; }
 .back-link:active, .close:active { background: #f6ebe1; }
