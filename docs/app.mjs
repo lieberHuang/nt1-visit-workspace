@@ -193,9 +193,11 @@ function fitComposer(input) {
 }
 
 function syncChatControls(chat) {
+  const hasDraft = Boolean(chat.draft.trim());
   const send = chatPanel.querySelector('button[type="submit"]');
-  send.disabled = chat.pending || !chat.draft.trim();
+  send.disabled = chat.pending || !hasDraft;
   send.textContent = chat.pending ? '发送中' : '发送';
+  chatPanel.querySelector('.prompt-row').hidden = chat.turns.length > 0 || hasDraft;
   chatPanel.querySelector('[data-reset]').disabled = chat.pending || (!chat.turns.length && !chat.draft);
 }
 
@@ -207,10 +209,9 @@ function updateChat() {
       '</span><p aria-label="' + html(doctor.name) + '的回复">' + html(item.content) + '</p></div>';
   const dialogue = chatPanel.querySelector('.dialogue');
   dialogue.innerHTML = [turn({ role: 'assistant', content: doctor.opening }), ...chat.turns.map(turn)].join('');
-  chatPanel.querySelector('.prompt-row').hidden = chat.turns.length > 0;
+  syncChatControls(chat);
   dialogue.scrollTop = dialogue.scrollHeight;
   chatPanel.querySelector('.chat-feedback').textContent = chat.pending ? doctor.name + '正在回复…' : chat.error;
-  syncChatControls(chat);
 }
 
 function fillDraft(text) {
